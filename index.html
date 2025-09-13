@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Ramo Hacker - Editor ASCII</title>
+<style>
+  :root {
+    --bg:#000;
+    --green:#39ff14;
+    --green-dim:#1db11a;
+    --red:#ff4444;
+  }
+  html,body {
+    height:100%; margin:0;
+    background:var(--bg);
+    color:var(--green);
+    font-family:"Courier New", monospace;
+    overflow:hidden;
+  }
+  #terminal {
+    width:90%; height:90%;
+    margin:20px auto;
+    border:2px solid var(--green-dim);
+    box-shadow:0 0 20px rgba(57,255,20,0.3);
+    display:flex; flex-direction:column;
+  }
+  #titlebar {
+    background:var(--green-dim);
+    color:#000;
+    padding:4px 10px;
+    font-weight:bold;
+    font-size:14px;
+    min-height:20px;
+  }
+  #stage {
+    flex:1;
+    display:flex; align-items:center; justify-content:center;
+    position:relative;
+    cursor:pointer;
+  }
+  #grid {
+    position:relative;
+    font-size:18px; line-height:20px;
+    transition: transform 0.2s ease-out;
+  }
+  .ch {
+    position:absolute;
+    white-space:pre;
+    color:var(--green);
+    text-shadow:0 0 6px rgba(57,255,20,0.5);
+    pointer-events:auto;
+    transition: transform 0.15s ease;
+    cursor: pointer;
+  }
+  .ch.editing {
+    background: rgba(57,255,20,0.2);
+    border: 1px solid var(--green);
+    outline: none;
+  }
+  .ch.selected {
+    background: rgba(57,255,20,0.3);
+    box-shadow: 0 0 10px rgba(57,255,20,0.6);
+  }
+  .cursor {
+    animation: blink 1s infinite;
+  }
+  @keyframes blink {
+    0%, 50% { opacity: 1; }
+    51%, 100% { opacity: 0; }
+  }
+  
+  /* Context Menu */
+  #contextMenu {
+    position: fixed;
+    background: rgba(0, 0, 0, 0.95);
+    border: 2px solid var(--green);
+    border-radius: 5px;
+    padding: 8px 0;
+    min-width: 150px;
+    box-shadow: 0 0 20px rgba(57, 255, 20, 0.4);
+    z-index: 2000;
+    display: none;
+  }
+  .menu-item {
+    padding: 8px 15px;
+    cursor: pointer;
+    color: var(--green);
+    transition: background 0.2s ease;
+  }
+  .menu-item:hover {
+    background: rgba(57, 255, 20, 0.2);
+  }
+  .menu-separator {
+    height: 1px;
+    background: var(--green-dim);
+    margin: 5px 0;
+  }
+  
+  /* Popup styles */
+  #popup {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) translateY(30px);
+    background: rgba(0, 0, 0, 0.95);
+    border: 2px solid var(--green);
+    border-radius: 10px;
+    padding: 20px;
+    max-width: 400px;
+    text-align: center;
+    box-shadow: 0 0 30px rgba(57, 255, 20, 0.4);
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.4s ease;
+    z-index: 1000;
+  }
+  #popup.show {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, -50%) translateY(0);
+  }
+  #popup h3 {
+    color: var(--green);
+    margin-top: 0;
+    text-shadow: 0 0 10px rgba(57, 255, 20, 0.6);
+  }
+  #popup p {
+    color: var(--green);
+    line-height: 1.6;
+    margin: 15px 0;
+  }
+  #closeBtn {
+    background: transparent;
+    border: 1px solid var(--green);
+    color: var(--green);
+    padding: 8px 16px;
+    cursor: pointer;
+    border-radius: 5px;
+    font-family: inherit;
+    margin-top: 10px;
+    transition: all 0.3s ease;
+  }
+  #closeBtn:hover {
+    background: var(--green);
+    color: #000;
+    box-shadow: 0 0 15px rgba(57, 255, 20, 0.5);
+  }
+  
+  /* Overlay */
+  #overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.7);
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.3s ease;
+    z-index: 999;
+  }
+  #overlay.show {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* Instructions */
+  #instructions {
+    position: absolute;
+    bottom: 10px;
+    right: 10px;
+    font-size: 10px;
+    color: var(--green-dim);
+    text-align: right;
+  }
+</style>
+</head>
+<body>
+<div id="terminal">
+  <div id="titlebar">~ ascii@ramo:~$ <span id="command"></span><span class="cursor">█</span></div>
+  <div id="stage">
+    <pre id="finalArt" style="display:none;">
+
+........(░(¯`:´¯)░)
+......(░(¯ `·.|/.·´¯)░)
+....(░(¯ `·.(█).·´¯)░░(¯`:´¯)░)
+......(░(_.·´/|`·._)(¯ `·.|/.·´¯)░)
+.........(░(_.:._).░(¯ `·.(█).·´¯)░)
+........(░(¯`:´¯)░)...(░(¯`:´¯)░)
+....(░(¯ `·.|/.·´¯)░░(¯ `·.|/.·´¯)░)
+...(░(¯ `·.(█).·´¯)░(¯ `·.(█).·´¯)░)
+....(░(_.·´/|`·._)░░(_.·´/|`·._)░)
+.......(░(_.:._)░)...(░░(_.:._)░)
+.........("""""""""""""""""""""""""""")
+.........(♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥)
+..........(♥ҳ̸Ҳ̸ҳ♥ҳ̸Ҳ̸ҳҳ̸Ҳ̸ҳ♥ҳ̸Ҳ̸ҳ♥)
+...........(ҳ̸Ҳ̸ҳ♥ҳ̸Ҳ̸ҳ♥ҳ̸Ҳ̸ҳ♥ҳ̸Ҳ̸ҳ)
+.............(░░░░░░░░░░)
+..............(░░░░░░░░░)
+..........(۩۩۩۩۩۩۩۩۩۩۩۩۩۩۩)
+
+    </pre>
+    <div id="grid"></div>
+    <div id="instructions">
+      Clic izquierdo: Ver mensaje<br>
+      Clic derecho: Editar ASCII<br>
+      ESC: Cancelar edición
+    </div>
+  </div>
+</div>
+
+<!-- Context Menu -->
+<div id="contextMenu">
+  <div class="menu-item" data-action="edit">✏️ Editar caracter</div>
+  <div class="menu-item" data-action="move">↔️ Mover caracter</div>
+  <div class="menu-separator"></div>
+  <div class="menu-item" data-action="delete">🗑️ Borrar caracter</div>
+  <div class="menu-item" data-action="add">➕ Agregar caracter</div>
+  <div class="menu-separator"></div>
+  <div class="menu-item" data-action="copy">📋 Copiar posición</div>
+  <div class="menu-item" data-action="paste">📄 Pegar aquí</div>
+</div>
+
+<!-- Overlay y Popup -->
+<div id="overlay"></div>
+<div id="popup">
+  <h3>Mensaje de parte de Ricardo</h3>
+  <p>Eres mi persona favorita en todo el mundo 🤍</p>
+  <p>Amo todo de ti, eres simplemente perfecta >:3</p>
+  <p>Gracias por aparecer en mi vida y amarme tal y como soy</p>
+  <p><strong>Te amo más que a Half lifesito jeje</strong></p>
+  <button id="closeBtn">Cerrar</button>
+</div>
+
+<script>
+const gridEl = document.getElementById("grid");
+const finalPre = document.getElementById("finalArt");
+const commandEl = document.getElementById("command");
+const popupEl = document.getElementById("popup");
+const overlayEl = document.getElementById("overlay");
+const closeBtn = document.getElementById("closeBtn");
+const contextMenu = document.getElementById("contextMenu");
+
+// Variables para el editor
+let editMode = false;
+let selectedChar = null;
+let dragMode = false;
+let copiedChar = null;
+let editingChar = null;
+
+// Efecto de escritura en el titlebar
+const commandText = "./run_flowers --for-my-love --editable";
+let commandIndex = 0;
+
+function typeCommand() {
+  if (commandIndex < commandText.length) {
+    commandEl.textContent += commandText[commandIndex];
+    commandIndex++;
+    setTimeout(typeCommand, 100 + Math.random() * 50);
+  } else {
+    setTimeout(() => {
+      document.querySelector('.cursor').style.display = 'none';
+      startFlowerAnimation();
+    }, 1000);
+  }
+}
+
+setTimeout(typeCommand, 500);
+
+const artLines = finalPre.textContent.replace(/\r/g, "").split(/\n/).slice(1, -1);
+const rows = artLines.length;
+const cols = Math.max(...artLines.map(l => l.length));
+
+// medir tamaño de caracter
+const meas = document.createElement("span");
+meas.style.visibility = "hidden";
+meas.style.position = "absolute";
+meas.textContent = "M";
+document.body.appendChild(meas);
+const charW = meas.getBoundingClientRect().width;
+const charH = meas.getBoundingClientRect().height;
+meas.remove();
+
+gridEl.style.width = (cols * charW) + "px";
+gridEl.style.height = (rows * charH) + "px";
+
+const chars = [];
+let flowersReady = false;
+
+function startFlowerAnimation() {
+  for (let r = 0; r < rows; r++) {
+    const line = artLines[r] || "";
+    for (let c = 0; c < cols; c++) {
+      const ch = line[c] || " ";
+      if (ch !== " ") {
+        createChar(ch, c, r);
+      }
+    }
+  }
+
+  // animar desde posición aleatoria a la final
+  let progress = 0;
+  function assemble() {
+    progress += 0.01;
+    chars.forEach(o => {
+      const x = o.ix + (o.tx - o.ix) * ease(progress);
+      const y = o.iy + (o.ty - o.iy) * ease(progress);
+      o.el.style.left = x + "px";
+      o.el.style.top = y + "px";
+    });
+    if (progress < 1) {
+      requestAnimationFrame(assemble);
+    } else {
+      flowersReady = true;
+      setupEditHandlers();
+    }
+  }
+  assemble();
+
+  // flotación suave del ramo completo
+  let t = 0;
+  function float() {
+    if (!dragMode) {
+      t += 0.02;
+      const offsetX = Math.sin(t / 2) * 4;
+      const offsetY = Math.cos(t / 3) * 4;
+      gridEl.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+    }
+    requestAnimationFrame(float);
+  }
+  float();
+}
+
+function createChar(char, col, row, animate = true) {
+  const span = document.createElement("span");
+  span.className = "ch";
+  span.textContent = char;
+  span.contentEditable = false;
+  
+  // posición final
+  const tx = col * charW;
+  const ty = row * charH;
+  
+  // posición inicial (aleatoria si animate es true)
+  const ix = animate ? (Math.random() * cols * charW * 1.5) - (cols * charW * 0.25) : tx;
+  const iy = animate ? (Math.random() * rows * charH * 1.5) - (rows * charH * 0.25) : ty;
+  
+  span.style.left = ix + "px";
+  span.style.top = iy + "px";
+  
+  gridEl.appendChild(span);
+  const charObj = { el: span, tx, ty, ix, iy, col, row };
+  chars.push(charObj);
+  
+  return charObj;
+}
+
+function setupEditHandlers() {
+  // Prevenir menú contextual por defecto
+  document.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    return false;
+  });
+
+  // Manejo de clics derechos
+  chars.forEach(charObj => {
+    charObj.el.addEventListener('mousedown', (e) => {
+      if (e.button === 2) { // Clic derecho
+        e.stopPropagation();
+        showContextMenu(e, charObj);
+      }
+    });
+  });
+
+  // Clic derecho en área vacía para agregar caracter
+  gridEl.addEventListener('mousedown', (e) => {
+    if (e.button === 2 && e.target === gridEl) {
+      const rect = gridEl.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const col = Math.round(x / charW);
+      const row = Math.round(y / charH);
+      showContextMenuEmpty(e, col, row);
+    }
+  });
+}
+
+function showContextMenu(e, charObj) {
+  selectedChar = charObj;
+  charObj.el.classList.add('selected');
+  
+  contextMenu.style.left = e.clientX + 'px';
+  contextMenu.style.top = e.clientY + 'px';
+  contextMenu.style.display = 'block';
+  
+  // Ocultar opciones específicas
+  contextMenu.querySelector('[data-action="add"]').style.display = 'none';
+}
+
+function showContextMenuEmpty(e, col, row) {
+  selectedChar = { col, row, empty: true };
+  
+  contextMenu.style.left = e.clientX + 'px';
+  contextMenu.style.top = e.clientY + 'px';
+  contextMenu.style.display = 'block';
+  
+  // Mostrar solo opciones relevantes para área vacía
+  const items = contextMenu.querySelectorAll('.menu-item');
+  items.forEach(item => {
+    const action = item.dataset.action;
+    item.style.display = ['add', 'paste'].includes(action) ? 'block' : 'none';
+  });
+}
+
+function hideContextMenu() {
+  contextMenu.style.display = 'none';
+  if (selectedChar && selectedChar.el) {
+    selectedChar.el.classList.remove('selected');
+  }
+  selectedChar = null;
+}
+
+// Manejar clics en el menú contextual
+contextMenu.addEventListener('click', (e) => {
+  const action = e.target.dataset.action;
+  if (action && selectedChar) {
+    handleContextAction(action);
+  }
+  hideContextMenu();
+});
+
+function handleContextAction(action) {
+  switch (action) {
+    case 'edit':
+      editCharacter(selectedChar);
+      break;
+    case 'move':
+      startMoveMode(selectedChar);
+      break;
+    case 'delete':
+      deleteCharacter(selectedChar);
+      break;
+    case 'add':
+      addCharacter(selectedChar.col, selectedChar.row);
+      break;
+    case 'copy':
+      copyCharacter(selectedChar);
+      break;
+    case 'paste':
+      pasteCharacter(selectedChar.col, selectedChar.row);
+      break;
+  }
+}
+
+function editCharacter(charObj) {
+  if (charObj.empty) return;
+  
+  editingChar = charObj;
+  charObj.el.classList.add('editing');
+  charObj.el.contentEditable = true;
+  charObj.el.focus();
+  
+  // Seleccionar todo el texto
+  const range = document.createRange();
+  range.selectNodeContents(charObj.el);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === 'Escape') {
+      finishEditing(e.key === 'Escape');
+      e.preventDefault();
+    }
+  };
+  
+  const handleBlur = () => {
+    finishEditing(false);
+  };
+  
+  charObj.el.addEventListener('keydown', handleKeyDown);
+  charObj.el.addEventListener('blur', handleBlur);
+  
+  function finishEditing(cancel) {
+    charObj.el.removeEventListener('keydown', handleKeyDown);
+    charObj.el.removeEventListener('blur', handleBlur);
+    charObj.el.classList.remove('editing');
+    charObj.el.contentEditable = false;
+    
+    if (!cancel) {
+      const newChar = charObj.el.textContent.charAt(0) || '?';
+      charObj.el.textContent = newChar;
+    }
+    
+    editingChar = null;
+  }
+}
+
+function startMoveMode(charObj) {
+  if (charObj.empty) return;
+  
+  dragMode = true;
+  charObj.el.style.zIndex = '1000';
+  
+  const handleMouseMove = (e) => {
+    const rect = gridEl.getBoundingClientRect();
+    const x = e.clientX - rect.left - charW / 2;
+    const y = e.clientY - rect.top - charH / 2;
+    
+    charObj.el.style.left = x + 'px';
+    charObj.el.style.top = y + 'px';
+  };
+  
+  const handleMouseUp = () => {
+    document.removeEventListener('mousemove', handleMouseMove);
+    document.removeEventListener('mouseup', handleMouseUp);
+    
+    // Snap to grid
+    const rect = gridEl.getBoundingClientRect();
+    const currentLeft = parseFloat(charObj.el.style.left);
+    const currentTop = parseFloat(charObj.el.style.top);
+    
+    const newCol = Math.round(currentLeft / charW);
+    const newRow = Math.round(currentTop / charH);
+    
+    charObj.col = newCol;
+    charObj.row = newRow;
+    charObj.tx = newCol * charW;
+    charObj.ty = newRow * charH;
+    
+    charObj.el.style.left = charObj.tx + 'px';
+    charObj.el.style.top = charObj.ty + 'px';
+    charObj.el.style.zIndex = '';
+    
+    dragMode = false;
+  };
+  
+  document.addEventListener('mousemove', handleMouseMove);
+  document.addEventListener('mouseup', handleMouseUp);
+}
+
+function deleteCharacter(charObj) {
+  if (charObj.empty) return;
+  
+  const index = chars.indexOf(charObj);
+  if (index > -1) {
+    charObj.el.remove();
+    chars.splice(index, 1);
+  }
+}
+
+function addCharacter(col, row) {
+  const newChar = prompt('Ingresa el caracter a agregar:', '★') || '★';
+  if (newChar) {
+    createChar(newChar.charAt(0), col, row, false);
+  }
+}
+
+function copyCharacter(charObj) {
+  if (charObj.empty) return;
+  copiedChar = {
+    char: charObj.el.textContent,
+    col: charObj.col,
+    row: charObj.row
+  };
+}
+
+function pasteCharacter(col, row) {
+  if (copiedChar) {
+    createChar(copiedChar.char, col, row, false);
+  }
+}
+
+// Ocultar menú contextual al hacer clic en cualquier otro lado
+document.addEventListener('click', hideContextMenu);
+
+function ease(t) { 
+  return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t; 
+}
+
+// Distorsión con el mouse (solo si no estamos en modo edición)
+let mouseX = 0, mouseY = 0;
+document.addEventListener("mousemove", (e) => {
+  if (!flowersReady || dragMode || editingChar) return;
+  
+  const rect = gridEl.getBoundingClientRect();
+  mouseX = e.clientX - rect.left;
+  mouseY = e.clientY - rect.top;
+  
+  chars.forEach(o => {
+    if (!o.el.classList.contains('selected')) {
+      const dx = o.tx - mouseX;
+      const dy = o.ty - mouseY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 80) {
+        const factor = (80 - dist) / 80;
+        const moveX = dx / dist * factor * 8;
+        const moveY = dy / dist * factor * 8;
+        o.el.style.transform = `translate(${moveX}px, ${moveY}px)`;
+      } else {
+        o.el.style.transform = "translate(0,0)";
+      }
+    }
+  });
+});
+
+// Mostrar popup al hacer click izquierdo
+document.getElementById("stage").addEventListener("click", (e) => {
+  if (e.button === 0 && flowersReady && !editMode && e.target === document.getElementById("stage")) {
+    overlayEl.classList.add("show");
+    popupEl.classList.add("show");
+  }
+});
+
+// Cerrar popup
+function closePopup() {
+  overlayEl.classList.remove("show");
+  popupEl.classList.remove("show");
+}
+
+closeBtn.addEventListener("click", closePopup);
+overlayEl.addEventListener("click", closePopup);
+
+// Cerrar con ESC
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    closePopup();
+    hideContextMenu();
+    if (editingChar) {
+      editingChar.el.blur();
+    }
+    // No salir del modo typing aquí, se maneja en el otro listener
+  }
+});
+</script>
+</body>
+</html>
